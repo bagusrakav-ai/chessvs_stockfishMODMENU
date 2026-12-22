@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess vs Stockfish — Elo 3700</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #10141e;
+      color: #f4f6fb;
+      --gold: #ffda80;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      width: min(100% - 24px, 560px);
+      margin: 24px auto;
+    }
+    h1 {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px 8px;
+      margin: 0 0 14px;
+      font-size: clamp(1.25rem, 5.5vw, 2.15rem);
+      line-height: 1.15;
+    }
+    .stockfish-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      text-shadow: 0 2px 8px #10141e, 0 0 3px #10141e;
+    }
+    .stockfish-title img {
+      display: block;
+      width: clamp(30px, 8vw, 42px);
+      height: clamp(30px, 8vw, 42px);
+      object-fit: contain;
+      flex: 0 0 auto;
+    }
+    .badge {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #24201a;
+      font-size: .8rem;
+      font-weight: 800;
+      vertical-align: middle;
+    }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    select, button { font: inherit; }
+    .controls button, select, dialog button {
+      border: 1px solid #53617a;
+      border-radius: 8px;
+      padding: 9px 12px;
+      background: #253149;
+      color: inherit;
+    }
+    button { cursor: pointer; }
+    button:focus-visible, select:focus-visible {
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
+    #status { min-height: 2.8em; margin: 14px 0 6px; }
+    #board {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-rows: repeat(8, minmax(0, 1fr));
+      aspect-ratio: 1;
+      overflow: hidden;
+      border: 2px solid #53617a;
+      border-radius: 10px;
+      touch-action: manipulation;
+    }
+    .square {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      line-height: 1;
+      color: #14212c;
+    }
+    .light { background: #e8eef3; }
+    .dark { background: #7a9bb8; }
+    .recent { box-shadow: inset 0 0 0 100px #ffe16b55; }
+    .check { background: #ee8b88; }
+    .selected { box-shadow: inset 0 0 0 4px #fdbb35; }
+    .square:focus-visible { outline-offset: -4px; z-index: 1; }
+    .piece {
+      font: clamp(1.35rem, 8.3vw, 3.1rem)/1
+        "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols 2", serif;
+    }
+    .white { color: #fff; text-shadow: 0 1px 3px #10141e, 0 0 2px #10141e; }
+    .black { color: #111a27; text-shadow: 0 1px 1px #fff7; }
+    .target::after {
+      content: "";
+      position: absolute;
+      width: 24%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #12283d75;
+      pointer-events: none;
+    }
+    .capture::after {
+      width: 87%;
+      border: 3px solid #12283d85;
+      background: transparent;
+    }
+    .coord { position: absolute; font-size: clamp(.55rem, 2.1vw, .72rem); }
+    .rank { top: 3px; left: 3px; }
+    .file { bottom: 3px; right: 3px; }
+    .score {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .score div {
+      padding: 10px 4px;
+      border-radius: 9px;
+      background: #202a3e;
+      text-align: center;
+    }
+    .score strong { display: block; font-size: 1.45rem; color: var(--gold); }
+    .hint { color: #c2ccdb; font-size: .9rem; }
+    dialog {
+      max-width: calc(100% - 24px);
+      border: 1px solid #53617a;
+      border-radius: 12px;
+      background: #182235;
+      color: inherit;
+    }
+    dialog::backdrop { background: #0009; }
+    dialog button { margin: 3px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1><span>♟️ Chess vs</span> <span class="stockfish-title"><img src="./stockfish.png" alt="Stockfish">Stockfish</span> <span class="badge">Elo 3700</span></h1>
+
+  <div class="controls">
+    <label for="side">Main sebagai</label>
+    <select id="side">
+      <option value="w">Putih</option>
+      <option value="b">Hitam</option>
+    </select>
+    <button id="restart" type="button">↻ Mulai ulang</button>
+  </div>
+
+  <p id="status" role="status">Memuat permainan…</p>
+  <div id="board" role="group" aria-label="Papan catur 8 × 8"></div>
+
+  <section class="score" aria-label="Skor permainan">
+    <div><strong id="win">0q</strong>Menang</div>
+    <div><strong id="loss">0</strong>Kalah</div>
+    <div><strong id="draw">0</strong>Seri</div>
+  </section>
+
+  <p class="hint">Ketuk bidakmu, lalu ketuk petak tujuan. Mengganti warna memulai partai baru tanpa menghapus skor.</p>
+</main>
+
+<dialog id="promotion" aria-labelledby="promotion-title">
+  <h2 id="promotion-title">Promosi pion</h2>
+  <form method="dialog">
+    <button value="q">Menteri</button>
+    <button value="r">Benteng</button>
+    <button value="b">Gajah</button>
+    <button value="n">Kuda</button>
+    <button value="cancel">Batal</button>
+  </form>
+</dialog>
+
+<script src="./modmenu.js"></script>
+<script type="module">
+  const $ = id => document.getElementById(id);
+  const board = $('board');
+  const status = $('status');
+  const promotion = $('promotion');
+
+  let Chess;
+  try {
+    ({ Chess } = await import('./chess.js'));
+  } catch (error) {
+    status.textContent = 'Gagal memuat chess.js. Periksa nama file dan buka lewat server lokal.';
+    throw error;
+  }
+
+  const game = new Chess();
+  const icons = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
+  const names = { k:'Raja', q:'Menteri', r:'Benteng', b:'Gajah', n:'Kuda', p:'Pion' };
+  const storageKey = 'chess-elo-9999-score-v1';
+  const score = { win: 0, loss: 0, draw: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    for (const key of Object.keys(score)) {
+      if (Number.isSafeInteger(saved?.[key]) && saved[key] >= 0) {
+        score[key] = saved[key];
+      }
+    }
+  } catch {}
+
+  let player, worker, timer;
+  let ready, thinking, ended, selected, last, pendingPromotion;
+
+  function showScore() {
+    for (const key of Object.keys(score)) $(key).textContent = score[key];
+  }
+
+  function render(focusSquare) {
+    const files = player === 'w' ? 'abcdefgh' : 'hgfedcba';
+    const ranks = player === 'w' ? '87654321' : '12345678';
+    const legal = selected
+      ? new Set(game.moves({ square: selected, verbose: true }).map(m => m.to))
+      : new Set();
+
+    const squares = document.createDocumentFragment();
+
+    [...ranks].forEach((rank, row) => {
+      [...files].forEach((file, col) => {
+        const square = file + rank;
+        const piece = game.get(square);
+        const cell = document.createElement('button');
+
+        cell.type = 'button';
+        cell.dataset.square = square;
+        cell.className = 'square ' + ((row + col) % 2 ? 'dark' : 'light');
+        cell.classList.toggle('recent', square === last?.from || square === last?.to);
+        cell.classList.toggle('selected', square === selected);
+        cell.classList.toggle('target', legal.has(square));
+        cell.classList.toggle('capture', legal.has(square) && !!piece);
+        cell.classList.toggle('check',
+          piece?.type === 'k' && piece.color === game.turn() && game.isCheck());
+        cell.setAttribute('aria-pressed', String(square === selected));
+        cell.setAttribute('aria-label', square + (piece
+          ? `, ${names[piece.type]} ${piece.color === 'w' ? 'putih' : 'hitam'}`
+          : ', kosong') + (legal.has(square) ? ', tujuan sah' : ''));
+
+        function add(text, cls) {
+          const span = document.createElement('span');
+          span.textContent = text;
+          span.className = cls;
+          span.setAttribute('aria-hidden', 'true');
+          cell.append(span);
+        }
+
+        if (piece) add(icons[piece.type], 'piece ' + (piece.color === 'w' ? 'white' : 'black'));
+        if (col === 0) add(rank, 'coord rank');
+        if (row === 7) add(file, 'coord file');
+        squares.append(cell);
+      });
+    });
+
+    board.replaceChildren(squares);
+    if (window.ChessMod?.getSettings().showArrow) window.ChessMod.drawArrow(board, player);
+    if (focusSquare) {
+      board.querySelector(`[data-square="${focusSquare}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
+  function advance(focusSquare) {
+    render(focusSquare);
+
+    if (game.isGameOver()) {
+      if (!ended) {
+        ended = true;
+        const mate = game.isCheckmate();
+        const key = mate ? (game.turn() === player ? 'loss' : 'win') : 'draw';
+        score[key]++;
+        showScore();
+        try { localStorage.setItem(storageKey, JSON.stringify(score)); } catch {}
+
+        status.textContent = mate
+          ? (key === 'win' ? '🏆 Skakmat! Kamu menang.' : 'Skakmat! Stockfish menang.')
+          : game.isStalemate() ? '🤝 Seri — pat.'
+          : game.isThreefoldRepetition() ? '🤝 Seri — posisi berulang tiga kali.'
+          : game.isInsufficientMaterial() ? '🤝 Seri — materi tidak cukup.'
+          : '🤝 Seri — aturan 50 langkah.';
+      }
+      return;
+    }
+
+    if (!ready) {
+      status.textContent = 'Menyiapkan AI…';
+    } else if (game.turn() === player && !window.ChessMod?.getSettings().autoPlay) {
+      status.textContent = game.isCheck() ? 'Giliranmu — rajamu kena skak!' : 'Giliranmu.';
+    } else if (!thinking) {
+      thinking = true;
+      status.textContent = window.ChessMod?.getSettings().autoPlay ? 'Kamu sedang berpikir…' : 'Stockfish sedang berpikir…';
+
+      // Kirim riwayat langkah agar mesin mengenali pengulangan posisi.
+      const moves = game.history({ verbose: true })
+        .map(m => m.from + m.to + (m.promotion || '')).join(' ');
+
+      worker.postMessage('position startpos' + (moves ? ' moves ' + moves : ''));
+      worker.postMessage('go movetime 2500');
+
+      const activeWorker = worker;
+      timer = setTimeout(() => engineError(activeWorker), 15000);
+    }
+  }
+
+  function engineError(activeWorker) {
+    if (worker !== activeWorker) return;
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+    ready = thinking = false;
+    status.textContent =
+      ' Stockfish tidak merespons. Periksa kedua file Stockfish dan server lokal, lalu tekan Mulai ulang.';
+  }
+
+  function start() {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+
+    pendingPromotion = null;
+    if (promotion.open) promotion.close();
+
+    player = $('side').value;
+    game.reset();
+    ready = thinking = ended = false;
+    selected = last = null;
+    advance();
+
+    let activeWorker;
+    try {
+      activeWorker = new Worker('./stockfish-19-lite-single.js');
+      worker = activeWorker;
+    } catch {
+      engineError(null);
+      return;
+    }
+
+    timer = setTimeout(() => engineError(activeWorker), 20000);
+    activeWorker.onerror = () => engineError(activeWorker);
+
+    activeWorker.onmessage = ({ data }) => {
+      if (worker !== activeWorker) return;
+
+      for (const raw of String(data).split(/\r?\n/)) {
+        const line = raw.trim();
+
+        if (line === 'uciok') {
+          activeWorker.postMessage('setoption name UCI_LimitStrength value false');
+          const rating = window.ChessMod?.getSettings().rating ?? 3700;
+          const skill = Math.max(0, Math.min(20, Math.round((rating - 100) / 180)));
+          activeWorker.postMessage('setoption name Skill Level value ' + skill);
+          activeWorker.postMessage('ucinewgame');
+          activeWorker.postMessage('isready');
+        } else if (line === 'readyok' && !ready) {
+          clearTimeout(timer);
+          ready = true;
+          advance();
+        } else if (line.startsWith('bestmove ') && thinking) {
+          clearTimeout(timer);
+          thinking = false;
+          const move = line.split(/\s+/)[1];
+
+          try {
+            if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) {
+              throw new Error('Langkah AI tidak sah');
+            }
+            if (window.ChessMod?.getSettings().showArrow) {
+              window.ChessMod.setArrow(move.slice(0, 2), move.slice(2, 4));
+            }
+            last = game.move({
+              from: move.slice(0, 2),
+              to: move.slice(2, 4),
+              ...(move[4] ? { promotion: move[4] } : {})
+            });
+          } catch {
+            engineError(activeWorker);
+            return;
+          }
+
+          advance();
+        }
+      }
+    };
+
+    activeWorker.postMessage('uci');
+  }
+
+  function play(move) {
+    last = game.move(move);
+    selected = null;
+    advance(move.to);
+  }
+
+  board.addEventListener('click', event => {
+    const cell = event.target.closest('[data-square]');
+    if (!cell || !ready || ended || thinking || game.turn() !== player || window.ChessMod?.getSettings().autoPlay) return;
+
+    const square = cell.dataset.square;
+    if (selected === square) {
+      selected = null;
+    } else if (game.get(square)?.color === player) {
+      selected = square;
+    } else if (selected) {
+      const choices = game.moves({ square: selected, verbose: true })
+        .filter(move => move.to === square);
+
+      if (choices.some(move => move.promotion)) {
+        pendingPromotion = { from: selected, to: square };
+        promotion.returnValue = '';
+        promotion.showModal();
+        return;
+      }
+
+      if (choices.length) {
+        play({ from: selected, to: square });
+        return;
+      }
+
+      selected = null;
+    }
+
+    render(square);
+  });
+
+  promotion.addEventListener('close', () => {
+    const move = pendingPromotion;
+    pendingPromotion = null;
+    if (move && /^[qrbn]$/.test(promotion.returnValue)) {
+      play({ ...move, promotion: promotion.returnValue });
+    }
+  });
+
+  window.addEventListener('chessmod:settings', event => {
+    const settings = event.detail || {};
+    if (worker && ready && Number.isFinite(settings.rating)) {
+      const skill = Math.max(0, Math.min(20, Math.round((settings.rating - 100) / 180)));
+      worker.postMessage('setoption name Skill Level value ' + skill);
+      worker.postMessage('setoption name UCI_LimitStrength value false');
+    }
+    if (settings.autoPlay && ready && !thinking && !ended && game.turn() === player) {
+      advance();
+    }
+    if (!settings.showArrow) window.ChessMod?.clearArrow();
+  });
+
+  $('restart').addEventListener('click', start);
+  $('side').addEventListener('change', start);
+  showScore();
+  start();
+</script>
+</body>
+</html>
